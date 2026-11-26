@@ -1,0 +1,17 @@
+{
+  "action": "opened",
+  "number": 1,
+  "pull_request": {
+    "number": 1,
+    "title": "feat: Add user search endpoint with query filter",
+    "user": {
+      "login": "demo-developer"
+    }
+  },
+  "repository": {
+    "name": "CodeUsagi",
+    "owner": {
+      "login": "anantkumar"
+    }
+  }
+}
