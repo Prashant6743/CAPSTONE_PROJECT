@@ -70,6 +70,16 @@ export default async function PRDetailPage({ params }: PageProps) {
     },
   });
 
+  if (dbPR) {
+    if (prTitle === `Pull Request #${prNumber}` && dbPR.title) {
+      prTitle = dbPR.title;
+    }
+    if (prAuthor === "developer" && dbPR.author) {
+      prAuthor = dbPR.author;
+    }
+    prState = dbPR.state || prState;
+  }
+
   const summary = dbPR?.summary || null;
   const comments = dbPR?.comments || [];
 

@@ -5,6 +5,28 @@ function getOctokit(token: string) {
   return new Octokit({ auth: token });
 }
 
+// Try authenticated GitHub call first, then unauthenticated for public repos, then mock fallback
+async function withOctokitFallback<T>(
+  token: string | null,
+  operation: (octokit: Octokit) => Promise<T>,
+  fallback: T,
+  label: string
+): Promise<T> {
+  if (token) {
+    try {
+      return await operation(getOctokit(token));
+    } catch (error) {
+      console.error(`Authenticated ${label} failed, retrying unauthenticated:`, error);
+    }
+  }
+  try {
+    return await operation(new Octokit());
+  } catch (error) {
+    console.error(`${label} failed, using fallback:`, error);
+    return fallback;
+  }
+}
+
 // Fallback Mock Repositories
 const MOCK_REPOSITORIES = [
   { id: "mock-1", name: "CodeUsagi", owner: "anantkumar", description: "AI-powered code review assistant", stars: 12, language: "TypeScript" },
@@ -196,52 +218,48 @@ export async function getGithubRepos(token: string | null) {
 }
 
 export async function getGithubPullRequests(token: string | null, owner: string, repo: string) {
-  if (!token) {
-    return MOCK_PULL_REQUESTS[repo] || [];
-  }
-  try {
-    const octokit = getOctokit(token);
-    const { data } = await octokit.rest.pulls.list({
-      owner,
-      repo,
-      state: "all",
-      per_page: 20,
-    });
-    return data.map(pr => ({
-      number: pr.number,
-      title: pr.title,
-      state: pr.state,
-      author: pr.user?.login || "unknown",
-      branch: pr.head.ref,
-      date: pr.created_at.split("T")[0],
-    }));
-  } catch (error) {
-    console.error(`Failed to fetch Github PRs for ${owner}/${repo}, using fallback:`, error);
-    return MOCK_PULL_REQUESTS[repo] || [];
-  }
+  return withOctokitFallback(
+    token,
+    async (octokit) => {
+      const { data } = await octokit.rest.pulls.list({
+        owner,
+        repo,
+        state: "all",
+        per_page: 20,
+      });
+      return data.map(pr => ({
+        number: pr.number,
+        title: pr.title,
+        state: pr.state,
+        author: pr.user?.login || "unknown",
+        branch: pr.head.ref,
+        date: pr.created_at.split("T")[0],
+      }));
+    },
+    MOCK_PULL_REQUESTS[repo] || [],
+    `fetch Github PRs for ${owner}/${repo}`
+  );
 }
 
 export async function getGithubPRDiff(token: string | null, owner: string, repo: string, prNumber: number) {
-  if (!token) {
-    return MOCK_DIFF_DATA[repo]?.[prNumber] || [];
-  }
-  try {
-    const octokit = getOctokit(token);
-    const { data: files } = await octokit.rest.pulls.listFiles({
-      owner,
-      repo,
-      pull_number: prNumber,
-    });
+  return withOctokitFallback(
+    token,
+    async (octokit) => {
+      const { data: files } = await octokit.rest.pulls.listFiles({
+        owner,
+        repo,
+        pull_number: prNumber,
+      });
 
-    return files.map(file => ({
-      filePath: file.filename,
-      diff: file.patch || "",
-      content: "", // We can fetch contents if needed, but diff patch is usually enough
-    }));
-  } catch (error) {
-    console.error(`Failed to fetch Github PR diff for ${owner}/${repo} PR #${prNumber}, using fallback:`, error);
-    return MOCK_DIFF_DATA[repo]?.[prNumber] || [];
-  }
+      return files.map(file => ({
+        filePath: file.filename,
+        diff: file.patch || "",
+        content: "", // We can fetch contents if needed, but diff patch is usually enough
+      }));
+    },
+    MOCK_DIFF_DATA[repo]?.[prNumber] || [],
+    `fetch Github PR diff for ${owner}/${repo} PR #${prNumber}`
+  );
 }
 
 export async function postGithubPRComment(
